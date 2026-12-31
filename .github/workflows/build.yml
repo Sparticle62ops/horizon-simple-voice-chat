@@ -37,6 +37,9 @@ jobs:
             git push origin HEAD:main
           fi
 
+      - name: Install alsa headers for the host check
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev pkg-config
+
       - name: Check against the pinned SDK
         run: cargo horizon-mod check
 
