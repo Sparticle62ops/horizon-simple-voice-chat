@@ -6,6 +6,11 @@ use std::path::PathBuf;
 // x86 RTCD and ARM NEON dispatch paths are trimmed out of it, so only
 // the portable C sources compile.
 fn main() {
+    // The C codec builds native-only: wasm32 has no libc headers for it, and
+    // cargo check for wasm never links, so the extern decls stay valid without it.
+    if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("wasm32") {
+        return;
+    }
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("vendor");
     let mut build = cc::Build::new();
     build
