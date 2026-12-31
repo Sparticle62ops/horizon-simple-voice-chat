@@ -551,14 +551,37 @@ impl ToServer {
 
 /// AES-128-GCM keyed by the player's secret: a random 12-byte nonce, then the
 /// ciphertext and its 16-byte tag.
-/// A SecureRandom that works on every target the mod builds for: ring's
-/// SystemRandom has no SecureRandom impl on wasm32, so the web build draws
-/// its packet nonces from getrandom instead.
+/// A packet-nonce source that works on every target the mod builds for:
+/// ring's SecureRandom is a sealed trait, so nonce draws go through this thin
+/// trait instead: SystemRandom on native builds, getrandom on wasm32.
+pub trait NonceSource {
+    fn fill_nonce(&self, dest: &mut [u8]) -> Result<(), ring::error::Unspecified>;
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl NonceSource for ring::rand::SystemRandom {
+    fn fill_nonce(&self, dest: &mut [u8]) -> Result<(), ring::error::Unspecified> {
+        ring::rand::SecureRandom::fill(self, dest)
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub struct WasmNonce;
+
+#[cfg(target_arch = "wasm32")]
+impl NonceSource for WasmNonce {
+    fn fill_nonce(&self, dest: &mut [u8]) -> Result<(), ring::error::Unspecified> {
+        getrandom::getrandom(dest).map_err(|_| ring::error::Unspecified)
+    }
+}
+
+/// The session's nonce source behind one type: SystemRandom on native
+/// builds, getrandom on wasm32.
 pub enum Rng {
     #[cfg(not(target_arch = "wasm32"))]
     Native(ring::rand::SystemRandom),
     #[cfg(target_arch = "wasm32")]
-    Wasm,
+    Wasm(WasmNonce),
 }
 
 impl Rng {
@@ -569,18 +592,18 @@ impl Rng {
         }
         #[cfg(target_arch = "wasm32")]
         {
-            Rng::Wasm
+            Rng::Wasm(WasmNonce)
         }
     }
 }
 
-impl ring::rand::SecureRandom for Rng {
-    fn fill(&self, dest: &mut [u8]) -> Result<(), ring::error::Unspecified> {
+impl NonceSource for Rng {
+    fn fill_nonce(&self, dest: &mut [u8]) -> Result<(), ring::error::Unspecified> {
         match self {
             #[cfg(not(target_arch = "wasm32"))]
-            Rng::Native(rng) => rng.fill(dest),
+            Rng::Native(rng) => rng.fill_nonce(dest),
             #[cfg(target_arch = "wasm32")]
-            Rng::Wasm => getrandom::getrandom(dest).map_err(|_| ring::error::Unspecified),
+            Rng::Wasm(rand) => rand.fill_nonce(dest),
         }
     }
 }
@@ -597,9 +620,9 @@ impl Cipher {
             key: ring::aead::LessSafeKey::new(key),
         }
     }
-    pub fn seal(&self, rng: &dyn ring::rand::SecureRandom, plain: &[u8]) -> Option<Vec<u8>> {
+    pub fn seal(&self, rng: &dyn NonceSource, plain: &[u8]) -> Option<Vec<u8>> {
         let mut nonce = [0u8; 12];
-        rng.fill(&mut nonce).ok()?;
+        rng.fill_nonce(&mut nonce).ok()?;
         let mut body = plain.to_vec();
         self.key
             .seal_in_place_append_tag(
