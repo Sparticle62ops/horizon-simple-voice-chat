@@ -59,14 +59,14 @@ pub struct Glue {
     /// Mod-channel packets waiting for the frame helper to send.
     pub pending_sends: Vec<(String, Vec<u8>)>,
     /// Live microphone capture; None until start_audio succeeds.
-    #[cfg(feature = "audio")]
+    #[cfg(not(target_arch = "wasm32"))]
     pub mic: Option<crate::audio_io::MicStream>,
-    #[cfg(not(feature = "audio"))]
+    #[cfg(target_arch = "wasm32")]
     pub mic: Option<()>,
     /// Live speaker output; None until start_audio succeeds.
-    #[cfg(feature = "audio")]
+    #[cfg(not(target_arch = "wasm32"))]
     pub speaker: Option<crate::audio_io::Speaker>,
-    #[cfg(not(feature = "audio"))]
+    #[cfg(target_arch = "wasm32")]
     pub speaker: Option<()>, 
     /// The Opus codec, created with the audio devices.
     pub codec: Option<crate::audio::VoiceCodec>,
@@ -204,17 +204,17 @@ impl Glue {
     /// Open the microphone and speaker. Returns chat notes for what failed;
     /// called once per client start, devices outlive worlds.
     pub fn start_audio(&mut self) -> Vec<String> {
-        #[cfg(not(feature = "audio"))]
+        #[cfg(target_arch = "wasm32")]
         {
             vec!["[voice] audio devices not compiled in this build (feature \"audio\" OFF); voice runs without capture/playback".to_string()]
         }
-        #[cfg(feature = "audio")]
+        #[cfg(not(target_arch = "wasm32"))]
         {
             self.start_audio_on()
         }
     }
 
-    #[cfg(feature = "audio")]
+    #[cfg(not(target_arch = "wasm32"))]
     fn start_audio_on(&mut self) -> Vec<String> {
         let mut notes = Vec::new();
         if self.mic.is_none() {
@@ -241,7 +241,7 @@ impl Glue {
     /// The microphone side: when talking, turn captured audio into Opus
     /// packets on the session; always drain the capture so it stays fresh.
     fn pump_mic(&mut self) {
-        #[cfg(feature = "audio")]
+        #[cfg(not(target_arch = "wasm32"))]
         {
         let talking = !self.cfg.muted
             && self.ptt_held
@@ -264,7 +264,7 @@ impl Glue {
             }
         }
         }
-        #[cfg(not(feature = "audio"))]
+        #[cfg(target_arch = "wasm32")]
         {
             // capture/playback not compiled (feature "audio" OFF); nothing to pump
         }
@@ -273,7 +273,7 @@ impl Glue {
     /// The playback side: decode voice events and play them, applying the
     /// positional volume and the user's master volume.
     fn pump_speaker(&mut self, events: &[crate::session::Event]) {
-        #[cfg(feature = "audio")]
+        #[cfg(not(target_arch = "wasm32"))]
         {
         let Some(spk) = &self.speaker else { return };
         for e in events {
@@ -290,7 +290,7 @@ impl Glue {
             }
         }
         }
-        #[cfg(not(feature = "audio"))]
+        #[cfg(target_arch = "wasm32")]
         {
             let _ = events; // playback not compiled (feature "audio" OFF)
         }

@@ -27,7 +27,7 @@
 //! it.
 
 pub mod audio;
-#[cfg(feature = "audio")]
+#[cfg(not(target_arch = "wasm32"))]
 pub mod audio_io;
 pub mod opus_ffi;
 pub mod protocol;
