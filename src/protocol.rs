@@ -551,6 +551,40 @@ impl ToServer {
 
 /// AES-128-GCM keyed by the player's secret: a random 12-byte nonce, then the
 /// ciphertext and its 16-byte tag.
+/// A SecureRandom that works on every target the mod builds for: ring's
+/// SystemRandom has no SecureRandom impl on wasm32, so the web build draws
+/// its packet nonces from getrandom instead.
+pub enum Rng {
+    #[cfg(not(target_arch = "wasm32"))]
+    Native(ring::rand::SystemRandom),
+    #[cfg(target_arch = "wasm32")]
+    Wasm,
+}
+
+impl Rng {
+    pub fn new() -> Self {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            Rng::Native(ring::rand::SystemRandom::new())
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            Rng::Wasm
+        }
+    }
+}
+
+impl ring::rand::SecureRandom for Rng {
+    fn fill(&self, dest: &mut [u8]) -> Result<(), ring::error::Unspecified> {
+        match self {
+            #[cfg(not(target_arch = "wasm32"))]
+            Rng::Native(rng) => rng.fill(dest),
+            #[cfg(target_arch = "wasm32")]
+            Rng::Wasm => getrandom::getrandom(dest).map_err(|_| ring::error::Unspecified),
+        }
+    }
+}
+
 pub struct Cipher {
     key: ring::aead::LessSafeKey,
 }

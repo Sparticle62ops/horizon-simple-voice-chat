@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::net::{SocketAddr, UdpSocket};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::protocol::{client_datagram, server_datagram, Cipher, FromServer, ToServer};
+use crate::protocol::{client_datagram, server_datagram, Cipher, FromServer, Rng, ToServer};
 
 pub const KEEP_ALIVE_EVERY: Duration = Duration::from_millis(1000);
 pub const PING_EVERY: Duration = Duration::from_millis(15_000);
@@ -39,7 +39,7 @@ pub enum Event {
 
 pub struct Session {
     player: u128,
-    rng: ring::rand::SystemRandom,
+    rng: Rng,
     cipher: Option<Cipher>,
     socket: Option<UdpSocket>,
     server: Option<SocketAddr>,
@@ -62,7 +62,7 @@ impl Session {
     pub fn new(player: u128) -> Self {
         Self {
             player,
-            rng: ring::rand::SystemRandom::new(),
+            rng: Rng::new(),
             cipher: None,
             socket: None,
             server: None,
